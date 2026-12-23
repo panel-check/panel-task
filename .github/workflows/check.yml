@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.DATABASE_PUBLIC_URL }}
   RELAY_URL: ${{ secrets.RELAY_URL }}
   RELAY_KEY: ${{ secrets.RELAY_KEY }}
 
