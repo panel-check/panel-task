@@ -6,6 +6,7 @@ import tempfile
 import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEEP = 400000
+REASONS = (('password authentication', 'password rejected'), ('role', 'user rejected'), ('translate host', 'host not found'), ('does not exist', 'database name not found'), ('permission denied', 'permission denied'), ('timeout', 'timeout'), ('refused', 'connection refused'), ('invalid', 'malformed address'), ('missing', 'malformed address'))
 
 def save(row, name, code, text):
     import psycopg2
@@ -22,7 +23,9 @@ def save(row, name, code, text):
         finally:
             conn.close()
     except Exception as e:
-        print(f'log not saved ({type(e).__name__})', file=sys.stderr)
+        text_ = str(e).lower()
+        why = next((w for k, w in REASONS if k in text_), type(e).__name__)
+        print(f'log not saved: {why}', file=sys.stderr)
     return row
 
 def main():
