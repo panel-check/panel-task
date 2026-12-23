@@ -1,0 +1,6 @@
+requests==2.34.2
+beautifulsoup4==4.15.0
+psycopg2-binary==2.9.13
+pdfplumber==0.11.10
+pypdf==6.21.1
+pillow==12.3.0

@@ -1,0 +1,46 @@
+name: Scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_minutes:
+        required: false
+        default: "150"
+      limit:
+        required: false
+        default: "3000"
+      stop_after:
+        required: false
+        default: "8"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lane
+  cancel-in-progress: false
+
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  RELAY_URL: ${{ secrets.RELAY_URL }}
+  RELAY_KEY: ${{ secrets.RELAY_KEY }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r requirements.txt
+      - run: python src/run.py scan --max-minutes "$MAX_MINUTES" --tope "$LIMIT" --consecutivos-para-frenar "$STOP_AFTER"
+        env:
+          MAX_MINUTES: ${{ inputs.max_minutes }}
+          LIMIT: ${{ inputs.limit }}
+          STOP_AFTER: ${{ inputs.stop_after }}
+      - run: python src/run.py fill --limit 60 --max-minutes 10
+        if: always()
+        continue-on-error: true
+      - run: python src/run.py chain scan

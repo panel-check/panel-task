@@ -1,0 +1,55 @@
+import datetime
+import os
+import subprocess
+import sys
+import tempfile
+import time
+HERE = os.path.dirname(os.path.abspath(__file__))
+KEEP = 400000
+
+def save(row, name, code, text):
+    import psycopg2
+    try:
+        conn = psycopg2.connect(os.environ['DATABASE_URL'], connect_timeout=15)
+        try:
+            with conn.cursor() as cur:
+                if row is None:
+                    cur.execute('INSERT INTO tareas_registros (tarea, corrida, salida, codigo) VALUES (%s, %s, %s, %s) RETURNING id', (name, os.environ.get('GITHUB_RUN_ID'), text, code))
+                    row = cur.fetchone()[0]
+                else:
+                    cur.execute('UPDATE tareas_registros SET salida = %s, codigo = %s, actualizado_en = now() WHERE id = %s', (text, code, row))
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f'log not saved ({type(e).__name__})', file=sys.stderr)
+    return row
+
+def main():
+    emit = '--emit' in sys.argv[1:2]
+    name, *args = sys.argv[2 if emit else 1:]
+    env = {k: v for k, v in os.environ.items() if k not in ('GITHUB_STEP_SUMMARY', 'GITHUB_OUTPUT', 'GITHUB_ENV')}
+    env.update(PYTHONPATH=os.path.join(HERE, 'site'), PYTHONUNBUFFERED='1', INPI_RELAY_URL=env.pop('RELAY_URL', ''), INPI_RELAY_CLAVE=env.pop('RELAY_KEY', ''))
+    start, row = (time.time(), None)
+    with tempfile.TemporaryFile() as log, tempfile.TemporaryFile() as out:
+        p = subprocess.Popen([sys.executable, os.path.join(HERE, name + '.py'), *args], env=env, stdout=out if emit else log, stderr=log)
+
+        def text():
+            size = log.seek(0, 2)
+            log.seek(max(0, size - KEEP))
+            return log.read().decode('utf-8', 'replace').replace('\x00', '')
+        last = start
+        while p.poll() is None:
+            time.sleep(1)
+            if time.time() - last > 120:
+                row, last = (save(row, name, None, text()), time.time())
+        code = p.returncode
+        save(row, name, code, text())
+        if emit:
+            out.seek(0)
+            sys.stdout.write(out.read().decode())
+    took = datetime.timedelta(seconds=int(time.time() - start))
+    print(f"{('ok' if code == 0 else 'failed')} · {took}", file=sys.stderr if emit else sys.stdout)
+    sys.exit(code)
+if __name__ == '__main__':
+    main()

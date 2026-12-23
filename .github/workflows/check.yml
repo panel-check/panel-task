@@ -1,0 +1,106 @@
+name: Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        required: false
+        default: ""
+      max_minutes:
+        required: false
+        default: "30"
+      limit:
+        required: false
+        default: ""
+      recheck:
+        required: false
+        default: "false"
+      count:
+        required: false
+        default: "4"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lane
+  cancel-in-progress: false
+
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  RELAY_URL: ${{ secrets.RELAY_URL }}
+  RELAY_KEY: ${{ secrets.RELAY_KEY }}
+
+jobs:
+  plan:
+    if: inputs.batch == '' && inputs.recheck != 'true'
+    outputs:
+      list: ${{ steps.plan.outputs.list }}
+      any: ${{ steps.plan.outputs.any }}
+      end: ${{ steps.plan.outputs.end }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r requirements.txt
+      - id: plan
+        run: |
+          list=$(python src/run.py --emit check_plan --max "$COUNT")
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          if [ "$list" = "[]" ]; then any=false; else any=true; fi
+          echo "any=$any" >> "$GITHUB_OUTPUT"
+          end=$(python -c "import datetime as d; a=d.datetime.now(d.timezone.utc); c=a.replace(hour=10,minute=0,second=0,microsecond=0); print(int((c if a<c-d.timedelta(minutes=30) else a+d.timedelta(hours=8)).timestamp()))")
+          echo "end=$end" >> "$GITHUB_OUTPUT"
+        env:
+          COUNT: ${{ inputs.count }}
+
+  part:
+    name: part ${{ strategy.job-index }}
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.list) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r requirements.txt
+      - run: |
+          left=$(( ( END - $(date +%s) ) / 60 - 3 ))
+          if [ "$left" -lt 10 ]; then echo "no time left"; exit 0; fi
+          if [ "$left" -gt 330 ]; then left=330; fi
+          python src/run.py check --boletin "$PART" --max-minutes "$left"
+        env:
+          PART: ${{ matrix.part }}
+          END: ${{ needs.plan.outputs.end }}
+
+  one:
+    if: inputs.batch != '' || inputs.recheck == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r requirements.txt
+      - run: |
+          set -- --max-minutes "$MAX_MINUTES"
+          if [ -n "$LIMIT" ]; then set -- "$@" --limit "$LIMIT"; fi
+          if [ -n "$BATCH" ]; then set -- "$@" --boletin "$BATCH"; fi
+          if [ "$RECHECK" = "true" ]; then set -- "$@" --reverificar-apoderados; fi
+          python src/run.py check "$@"
+        env:
+          BATCH: ${{ inputs.batch }}
+          MAX_MINUTES: ${{ inputs.max_minutes }}
+          LIMIT: ${{ inputs.limit }}
+          RECHECK: ${{ inputs.recheck }}
