@@ -6,6 +6,9 @@ on:
       batch:
         required: false
         default: ""
+      dry:
+        required: false
+        default: "false"
 
 permissions:
   contents: read
@@ -54,14 +57,15 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -q -r requirements.txt
-      - run: python src/run.py batch --parte "$PART"
+      - run: python src/run.py batch --parte "$PART" --solo-leer "$DRY"
         env:
           PART: ${{ matrix.part }}
+          DRY: ${{ inputs.dry }}
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
 
   close:
     needs: [plan, part]
-    if: always() && needs.plan.outputs.any == 'true'
+    if: always() && inputs.dry != 'true' && needs.plan.outputs.any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

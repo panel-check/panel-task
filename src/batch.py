@@ -1,5 +1,6 @@
 import argparse
 import base64
+import csv
 import glob
 import json
 import os
@@ -30,7 +31,7 @@ def planificar(numero):
     print('list=' + json.dumps(partes))
     print('any=' + str(bool(partes)).lower())
 
-def procesar(parte):
+def procesar(parte, solo_leer=False):
     it = json.loads(base64.b64decode(parte))
     os.makedirs('data', exist_ok=True)
     with open('data/boletines.json', 'w', encoding='utf-8') as f:
@@ -43,6 +44,11 @@ def procesar(parte):
     for f in archivos:
         numero = os.path.basename(f)[:-4]
         completo = f'data/csv/{numero}_completo.csv'
+        if solo_leer:
+            with open(f, encoding='utf-8') as g:
+                filas = list(csv.DictReader(g))
+            print(f'Prueba: {len(filas)} marcas leídas; columnas {(list(filas[0]) if filas else [])}. No se guarda nada.')
+            continue
         correr('batch_fill', '--in', f, '--out', completo)
         restantes = max(1, it['total'] - it['indice'])
         minutos = max(15, min(300, int((it['limite'] - time.time()) / 60 / restantes - 8)))
@@ -55,8 +61,9 @@ if __name__ == '__main__':
     ap.add_argument('--plan', action='store_true')
     ap.add_argument('--numero', default='')
     ap.add_argument('--parte')
+    ap.add_argument('--solo-leer', default='false')
     a = ap.parse_args()
     if a.plan:
         planificar(a.numero.strip())
     else:
-        procesar(a.parte)
+        procesar(a.parte, a.solo_leer == 'true')
