@@ -1,5 +1,6 @@
 import datetime
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,11 @@ def save(row, name, code, text):
 def main():
     emit = '--emit' in sys.argv[1:2]
     name, *args = sys.argv[2 if emit else 1:]
+    for k in ('DATABASE_URL', 'RELAY_URL', 'RELAY_KEY', 'APIFY_TOKEN'):
+        if k in os.environ:
+            os.environ[k] = os.environ[k].strip().strip('"\'`').strip()
+    if not re.search('@[^/]+/\\w+', os.environ.get('DATABASE_URL', '')):
+        print('address: nothing after the port', file=sys.stderr)
     env = {k: v for k, v in os.environ.items() if k not in ('GITHUB_STEP_SUMMARY', 'GITHUB_OUTPUT', 'GITHUB_ENV')}
     env.update(PYTHONPATH=os.path.join(HERE, 'site'), PYTHONUNBUFFERED='1', INPI_RELAY_URL=env.pop('RELAY_URL', ''), INPI_RELAY_CLAVE=env.pop('RELAY_KEY', ''))
     start, row = (time.time(), None)
