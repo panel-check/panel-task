@@ -282,12 +282,14 @@ def parsear_resolucion(texto_pagina: str) -> dict:
     return resultado
 
 def consultar_resolucion(s: requests.Session, acta: str, timeout: int=30) -> dict:
-    resultado = {'estado_tramite': None, 'fecha_concesion': None, 'numero_disposicion': None, 'fecha_vencimiento_marca': None, 'bloqueado': False}
+    resultado = {'estado_tramite': None, 'fecha_concesion': None, 'numero_disposicion': None, 'fecha_vencimiento_marca': None, 'bloqueado': False, 'leido': False}
     r = _get_con_reintentos(lambda: s.post(f'{BASE}/MarcasConsultas/Resultado', headers={'Referer': f'{BASE}/MarcasConsultas/Grilla'}, data={'acta': acta}, timeout=timeout))
     if 'Web Page Blocked' in r.text or 'Attack ID' in r.text:
         resultado['bloqueado'] = True
         return resultado
-    resultado.update(parsear_resolucion(r.text))
+    resultado['leido'] = 'GESTION DEL TRAMITE' in r.text or 'TITULARIDAD' in r.text
+    if resultado['leido']:
+        resultado.update(parsear_resolucion(r.text))
     return resultado
 
 def existe_expediente(s: requests.Session, acta: str, timeout: int=30) -> tuple[bool | None, str]:
