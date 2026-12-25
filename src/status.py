@@ -11,6 +11,7 @@ from runs import registrar
 from core import consultar_resolucion, crear_sesion
 ESTADOS_FINALES = ('Concedida', 'Denegada')
 SIN_LEER_SEGUIDAS = 10
+ESPERA_SIN_LEER_MINUTOS = 10
 ARGENTINA = datetime.timezone(datetime.timedelta(hours=-3))
 
 def leer_meses(texto: str) -> list:
@@ -24,6 +25,13 @@ def momento_de_corte(hora: str, ahora: datetime.datetime):
         return None
     h = datetime.datetime.strptime(hora, '%H:%M').time()
     return ahora.replace(hour=h.hour, minute=h.minute, second=0, microsecond=0)
+
+def esperar(conn, minutos):
+    for _ in range(minutos):
+        time.sleep(60)
+        with conn.cursor() as cur:
+            cur.execute('SELECT 1')
+        conn.commit()
 
 def elegir(cur, meses=(), solo='', saltear_dias=14) -> list:
     condiciones, valores = ([], [ESTADOS_FINALES])
@@ -78,6 +86,14 @@ def main():
             if corte and datetime.datetime.now(ARGENTINA) >= corte:
                 print(f'Se llegó a la hora de corte ({args.hasta_hora}): el resto sigue en la próxima corrida.')
                 break
+            if sin_leer_seguidas >= SIN_LEER_SEGUIDAS and corte:
+                print(f'INPI no devuelve expedientes: espero {ESPERA_SIN_LEER_MINUTOS} minutos y vuelvo a probar.', flush=True)
+                esperar(conn, ESPERA_SIN_LEER_MINUTOS)
+                s = crear_sesion()
+                sin_leer_seguidas = 0
+                if datetime.datetime.now(ARGENTINA) >= corte:
+                    print(f'Se llegó a la hora de corte ({args.hasta_hora}): el resto sigue en la próxima corrida.')
+                    break
             if sin_leer_seguidas >= SIN_LEER_SEGUIDAS:
                 print('::error::INPI no devuelve expedientes (¿mantenimiento?): se corta, el resto sigue en la próxima.')
                 break
